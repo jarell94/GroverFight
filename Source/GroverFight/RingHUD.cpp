@@ -14,7 +14,7 @@ void ARingHUD::DrawHUD()
         Coral(1,.16,.08), Gold(1,.7,.12), White(.9,.96,1);
     float Z=FMath::Min(Canvas->ClipX/1280.f,Canvas->ClipY/720.f);
     P Origin((Canvas->ClipX-1280*Z)*.5,(Canvas->ClipY-720*Z)*.5);
-    DrawRect(Ink,0,0,Canvas->ClipX,Canvas->ClipY);
+    if (M->UsesFlatHUD()) DrawRect(Ink,0,0,Canvas->ClipX,Canvas->ClipY);
     auto Box=[&](double X,double Y,double W,double H,C Tint)
     {
         DrawRect(Tint,Origin.X+X*Z,Origin.Y+Y*Z,W*Z,H*Z);
@@ -31,6 +31,8 @@ void ARingHUD::DrawHUD()
     auto Floor=[](P A){return P(640+A.X,435+A.Y*.56);};
     auto& A=*M->PlayerFighter->Combat;
     auto& B=*M->Cpu->Combat;
+    if (M->UsesFlatHUD())
+    {
     Box(90,267,1100,336,C(.021,.044,.066));
     for(int I=-550;I<=550;I+=50)
         Line(Floor(P(I,-300)),Floor(P(I,300)),1,Grid);
@@ -38,6 +40,7 @@ void ARingHUD::DrawHUD()
         Line(Floor(P(-550,I)),Floor(P(550,I)),1,Grid);
     Box(90,604,550,4,Mint);
     Box(640,604,550,4,Coral);
+    }
     Label(555,22,TEXT("GROVER  /  FIGHT"),White,1.5f);
     Label(595,55,FString::Printf(TEXT("%02d  :  %02d"),M->Wins,M->Losses),Gold,1.7f);
     auto Bar=[&](UCombatComponent& F,int X,C Tint,const TCHAR* Name)
@@ -53,7 +56,7 @@ void ARingHUD::DrawHUD()
     };
     Bar(A,55,Mint,TEXT("01   YOU"));
     Bar(B,765,Coral,M->Practice?TEXT("02   DUMMY"):TEXT("02   CPU"));
-    Label(90,698,M->Practice?TEXT("PRACTICE    /    F   Set up finisher     R   Restore dummy     T   Return to duel"):TEXT("T   Enter practice"),Mint,1.f);
+    Label(90,698,M->Practice?TEXT("PRACTICE    /    F   Set up finisher     R   Restore dummy     T   Exit practice     V   Toggle view"):TEXT("T   Enter practice"),Mint,1.f);
     auto Figure=[&](UCombatComponent& F,C Tint)
     {
         auto& S=F.S;
@@ -89,8 +92,11 @@ void ARingHUD::DrawHUD()
         Limb(Chest,Hand,12,Tint);
         Box(Hand.X-9,Hand.Y-9,18,18,Block||D.damage?Gold:White);
     };
-    if (A.Pos.Y<B.Pos.Y) { Figure(A,Mint); Figure(B,Coral); }
-    else { Figure(B,Coral); Figure(A,Mint); }
+    if (M->UsesFlatHUD())
+    {
+        if (A.Pos.Y<B.Pos.Y) { Figure(A,Mint); Figure(B,Coral); }
+        else { Figure(B,Coral); Figure(A,Mint); }
+    }
     Label(90,633,TEXT("WASD   Move       J   Light       K   Heavy       L   Grab       SHIFT   Guard       SPACE   Dodge       R   Reset       TAB   Debug"),White);
     Label(90,672,TEXT("J J J   Combo        Away + K   Launch        Toward + K   Flurry        L   Finish a grounded rival at 20 HP or less"),Gold);
     if (!A.S.hp || !B.S.hp)

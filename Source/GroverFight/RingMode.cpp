@@ -1,4 +1,10 @@
 #include "RingMode.h"
+#include "RingScene.h"
+#include "Camera/CameraActor.h"
+#include "Camera/CameraComponent.h"
+#include "Components/SceneComponent.h"
+#include "Engine/StaticMesh.h"
+#include "Components/StaticMeshComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/PlayerController.h"
 #include "Engine/World.h"
@@ -16,9 +22,16 @@ ARingFighter::ARingFighter()
     GetCharacterMovement()->GravityScale=0;
 }
 
-static V Bound(V P)
+FBox2D ARingMode::CombatBounds() const
 {
-    return V(FMath::Clamp(P.X,-490.,490.),FMath::Clamp(P.Y,-250.,250.));
+    return FBox2D(V(-490,-250), V(490,250));
+}
+
+V ARingMode::Bound(V Position) const
+{
+    const FBox2D Bounds=CombatBounds();
+    return V(FMath::Clamp(Position.X,Bounds.Min.X,Bounds.Max.X),
+             FMath::Clamp(Position.Y,Bounds.Min.Y,Bounds.Max.Y));
 }
 
 static V Side(V F) { return V(-F.Y,F.X); }
@@ -31,7 +44,7 @@ static Ring::Direction DirectionOf(V Walk,V F)
     return B>0 ? Ring::Right : Ring::Left;
 }
 
-void UCombatComponent::Step(UCombatComponent& Other,V Walk,double Dt)
+void UCombatComponent::Step(UCombatComponent& Other,V Walk,double Dt,const FBox2D& Bounds)
 {
     Flash=FMath::Max(0.f,Flash-float(Dt));
     S.Advance(Dt);
@@ -49,7 +62,8 @@ void UCombatComponent::Step(UCombatComponent& Other,V Walk,double Dt)
     }
     if (S.move==Ring::Idle) Pos+=Walk*(Dt*(S.guard?120:290));
     if (S.move==Ring::Slip && S.age<.24) Pos+=Travel*(Dt*720);
-    Pos=Bound(Pos);
+    Pos.X=FMath::Clamp(Pos.X,Bounds.Min.X,Bounds.Max.X);
+    Pos.Y=FMath::Clamp(Pos.Y,Bounds.Min.Y,Bounds.Max.Y);
 }
 
 ARingMode::ARingMode()
@@ -70,7 +84,20 @@ void ARingMode::BeginPlay()
     if (auto* PC=GetWorld()->GetFirstPlayerController()) PC->Possess(PlayerFighter);
     PlayerFighter->GetCharacterMovement()->DisableMovement();
     Cpu->GetCharacterMovement()->DisableMovement();
+    PlayerFighter->BuildProxy(FLinearColor(.04f,.42f,.33f));
+    Cpu->BuildProxy(FLinearColor(.66f,.15f,.06f));
+    Arena=CreateSceneRoot(*GetWorld());
+    RingScene::Box(*Arena,FVector(0,0,-25),FVector(1100,640,50),FLinearColor(.16f,.19f,.22f));
+    for (int SideSign : {-1,1})
+    {
+        RingScene::Box(*Arena,FVector(0,SideSign*320,43),FVector(1120,20,86),FLinearColor(.21f,.24f,.29f));
+        RingScene::Light(*Arena,FVector(SideSign*340,-240,420),FLinearColor(.72f,.84f,1),12500,1450);
+    }
+    Camera=GetWorld()->SpawnActor<ACameraActor>();
+    Camera->GetCameraComponent()->SetFieldOfView(80);
+    if (auto* PC=GetWorld()->GetFirstPlayerController()) PC->SetViewTarget(Camera);
     ResetRound();
+    UpdatePresentation(0);
 }
 
 void ARingMode::ResetRound()
@@ -94,7 +121,6 @@ void ARingMode::Tick(float DeltaSeconds)
     auto& A=*PlayerFighter->Combat;
     auto& B=*Cpu->Combat;
     auto Press=[PC](FKey K){return PC->WasInputKeyJustPressed(K);};
-    auto Down=[PC](FKey K){return PC->IsInputKeyDown(K);};
     if (Press(EKeys::T))
     {
         Practice=!Practice;
@@ -107,16 +133,49 @@ void ARingMode::Tick(float DeltaSeconds)
     }
     if (Press(EKeys::R)) ResetRound();
     if (Press(EKeys::Tab)) Debug=!Debug;
-    if (!A.S.hp || !B.S.hp) return;
+    if (Practice && Press(EKeys::V)) FlatPractice=!FlatPractice;
+    if (A.S.hp && B.S.hp)
+    {
+        const V Walk=ReadWalk(*PC);
+        QueueCombatInput(*PC,Walk);
+        Simulate(Walk,DeltaSeconds,Practice);
+        if (!Practice)
+        {
+            if (!A.S.hp) ++Losses;
+            else if (!B.S.hp) ++Wins;
+        }
+    }
+    UpdatePresentation(DeltaSeconds);
+}
 
-    V Walk=V(Down(EKeys::D)-Down(EKeys::A),Down(EKeys::S)-Down(EKeys::W)).GetSafeNormal();
-    auto Dir=DirectionOf(Walk,A.Face);
+V ARingMode::ReadWalk(const APlayerController& PC) const
+{
+    auto Down=[&PC](FKey Key){return PC.IsInputKeyDown(Key);};
+    const double Forward=Down(EKeys::W)-Down(EKeys::S);
+    const double Right=Down(EKeys::D)-Down(EKeys::A);
+    if (UsesFlatHUD()) return V(Right,-Forward).GetSafeNormal();
+    const FVector Facing=Camera->GetActorForwardVector();
+    const V Axis=V(Facing.X,Facing.Y).GetSafeNormal();
+    return (Axis*Forward+Side(Axis)*Right).GetSafeNormal();
+}
+
+void ARingMode::QueueCombatInput(const APlayerController& PC,V Walk)
+{
+    auto& A=*PlayerFighter->Combat;
+    auto Press=[&PC](FKey Key){return PC.WasInputKeyJustPressed(Key);};
+    const auto Dir=DirectionOf(Walk,(Cpu->Combat->Pos-A.Pos).GetSafeNormal());
     if (Press(EKeys::J)) A.S.Queue(Ring::Light,Dir);
     if (Press(EKeys::K)) A.S.Queue(Ring::Heavy,Dir);
     if (Press(EKeys::L)) A.S.Queue(Ring::Grab,Dir);
     if (Press(EKeys::SpaceBar)) A.S.Queue(Ring::Evade,Dir);
-    A.S.guard=Down(EKeys::LeftShift);
+    A.S.guard=PC.IsInputKeyDown(EKeys::LeftShift);
+}
 
+void ARingMode::Simulate(V Walk,float DeltaSeconds,bool Passive)
+{
+    auto& A=*PlayerFighter->Combat;
+    auto& B=*Cpu->Combat;
+    const auto Bounds=CombatBounds();
     // Small simulation steps keep short impact windows intact at low frame rates.
     for (double Remaining=FMath::Min(double(DeltaSeconds),.1); Remaining>0;)
     {
@@ -127,7 +186,7 @@ void ARingMode::Tick(float DeltaSeconds)
         Think-=Dt;
         V Delta=A.Pos-B.Pos;
         V Aim=Delta.GetSafeNormal();
-        if (!Practice && Think<=0 && Delta.Size()<164 && B.S.move==Ring::Idle)
+        if (!Passive && Think<=0 && Delta.Size()<164 && B.S.move==Ring::Idle)
         {
             int Choice=FMath::RandRange(0,6);
             B.S.guard=Choice==0;
@@ -135,8 +194,8 @@ void ARingMode::Tick(float DeltaSeconds)
                 Choice==5?Ring::Forward:Choice==6?Ring::Back:Ring::Neutral);
             Think=FMath::FRandRange(.54f,.94f);
         }
-        A.Step(B,Walk,Dt);
-        B.Step(A,Practice?V::ZeroVector:Delta.Size()>130?Aim*.78:Side(Aim)*(.34*std::sin(Clock*3)),Dt);
+        A.Step(B,Walk,Dt,Bounds);
+        B.Step(A,Passive?V::ZeroVector:Delta.Size()>130?Aim*.78:Side(Aim)*(.34*std::sin(Clock*3)),Dt,Bounds);
 
         // Bounded, nonrecursive contact correction, including wall pressure.
         for (int I=0;I<6;++I)
@@ -159,13 +218,79 @@ void ARingMode::Tick(float DeltaSeconds)
         };
         Hit(A,B);
         Hit(B,A);
-        if (!A.S.hp || !B.S.hp)
-        {
-            if (Practice) break;
-            if (A.S.hp) ++Wins; else ++Losses;
-            break;
-        }
+        if (!A.S.hp || !B.S.hp) break;
     }
-    PlayerFighter->SetActorLocation(FVector(A.Pos.X,A.Pos.Y,100));
-    Cpu->SetActorLocation(FVector(B.Pos.X,B.Pos.Y,100));
+}
+
+AActor* ARingMode::CreateSceneRoot(UWorld& World)
+{
+    auto* Actor=World.SpawnActor<AActor>();
+    auto* Root=NewObject<USceneComponent>(Actor);
+    Actor->SetRootComponent(Root);
+    Actor->AddInstanceComponent(Root);
+    Root->RegisterComponent();
+    return Actor;
+}
+
+void ARingMode::UpdatePresentation(float DeltaSeconds)
+{
+    for (ARingFighter* Fighter : {PlayerFighter.Get(),Cpu.Get()})
+    {
+        const auto& F=*Fighter->Combat;
+        Fighter->SetActorLocation(FVector(F.Pos.X,F.Pos.Y,0));
+        Fighter->SetActorRotation(FVector(F.Face.X,F.Face.Y,0).Rotation());
+        Fighter->PoseProxy(Clock);
+    }
+
+    const V Mid=(PlayerFighter->Combat->Pos+Cpu->Combat->Pos)*.5;
+    const double Gap=FVector2D::Distance(PlayerFighter->Combat->Pos,Cpu->Combat->Pos);
+    const FVector Target(Mid.X,Mid.Y,100);
+    const FVector Desired=Target+FVector(-.24,-1,.62)*(440+Gap*.62);
+    const FVector Location=DeltaSeconds>0
+        ? FMath::VInterpTo(Camera->GetActorLocation(),Desired,DeltaSeconds,9)
+        : Desired;
+    Camera->SetActorLocationAndRotation(Location,(Target-Location).Rotation());
+}
+
+void ARingFighter::BuildProxy(FLinearColor Color)
+{
+    const auto Dark=Color*.45f;
+    for (int Index=0;Index<6;++Index)
+        Parts.Add(RingScene::Shape(*this,NAME_None,Index==1?TEXT("Sphere"):TEXT("Cube"),
+                                   Index==0 || Index==1 ? Color : Dark));
+}
+
+void ARingFighter::PoseProxy(double Clock)
+{
+    const auto& S=Combat->S;
+    const auto Frame=Ring::Data(S.move);
+    const double Air=FMath::Clamp(S.air/.20,0.,1.)*72;
+    double Peak=Frame.impact;
+    if (S.move==Ring::Rush)
+        Peak+=.115*FMath::Clamp(std::round((S.age-Peak)/.115),0.,2.);
+    const double Reach=Frame.damage ? FMath::Max(0.,1.-std::abs(S.age-Peak)/.14) : 0.;
+    const bool Kick=S.move==Ring::Kick;
+    const double Crouch=S.move==Ring::Slip ? 34 : 0;
+    const double Guard=S.guard && S.move==Ring::Idle ? 33 : 0;
+    const double Bob=2*std::sin(Clock*6);
+    const double Lean=S.move==Ring::Stagger ? -20 : 20*Reach;
+    const FVector Hip(0,0,83+Air-Crouch);
+    const FVector Chest(Lean,0,127+Air-Crouch+Bob);
+    auto Limb=[this,&S](int Index,FVector From,FVector To,double Width)
+    {
+        if (!S.hp)
+        {
+            From=FVector(From.Z-85,From.Y,20);
+            To=FVector(To.Z-85,To.Y,20);
+        }
+        const FVector Span=To-From;
+        Parts[Index]->SetRelativeLocationAndRotation((From+To)*.5,Span.Rotation());
+        Parts[Index]->SetRelativeScale3D(FVector(Span.Size(),Width,Width)/100);
+    };
+    Limb(0,Hip,Chest,42);
+    Limb(1,Chest+FVector(0,0,12),Chest+FVector(0,0,44),30);
+    Limb(2,Chest+FVector(0,23,-5),Chest+FVector(23+(Kick?0:73*Reach),27,-24+Guard+(S.move==Ring::Lift?60*Reach:0)),15);
+    Limb(3,Chest+FVector(0,-23,-5),Chest+FVector(19,-25,-28+Guard),15);
+    Limb(4,Hip+FVector(0,13,0),FVector(14+(Kick?112*Reach:0),20,10+Air+(Kick?87*Reach:0)),19);
+    Limb(5,Hip+FVector(0,-13,0),FVector(-20,-19,10+Air),19);
 }

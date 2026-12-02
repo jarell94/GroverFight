@@ -19,7 +19,7 @@ public:
     void LightAttack() { S.Queue(Ring::Light,Ring::Neutral); }
     UFUNCTION(BlueprintPure, Category="Combat")
     int32 GetHealth() const { return S.hp; }
-    void Step(UCombatComponent& Other,FVector2D Walk,double Dt);
+    void Step(UCombatComponent& Other,FVector2D Walk,double Dt, const FBox2D& Bounds);
 };
 
 UCLASS()
@@ -28,6 +28,14 @@ class GROVERFIGHT_API ARingFighter : public ACharacter
     GENERATED_BODY()
 public:
     ARingFighter();
+    void BuildProxy(FLinearColor Color);
+    void PoseProxy(double Clock);
+
+private:
+    UPROPERTY()
+    TArray<TObjectPtr<class UStaticMeshComponent>> Parts;
+
+public:
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Combat")
     TObjectPtr<UCombatComponent> Combat;
 };
@@ -46,8 +54,22 @@ public:
     TObjectPtr<ARingFighter> Cpu;
     double PauseLeft=0, Think=0, Clock=0;
     int Wins=0, Losses=0;
-    bool Debug=false, Practice=false;
+    bool Debug=false, Practice=false, FlatPractice=true;
+    bool UsesFlatHUD() const { return Practice && FlatPractice; }
     void ResetRound();
+
+protected:
+    UPROPERTY()
+    TObjectPtr<class ACameraActor> Camera;
+    UPROPERTY()
+    TObjectPtr<AActor> Arena;
+    void UpdatePresentation(float DeltaSeconds);
+    FVector2D ReadWalk(const APlayerController& PC) const;
+    static AActor* CreateSceneRoot(UWorld& World);
+    void Simulate(FVector2D Walk, float DeltaSeconds, bool Passive);
+    void QueueCombatInput(const APlayerController& PC, FVector2D Walk);
+    virtual FBox2D CombatBounds() const;
+    FVector2D Bound(FVector2D Position) const;
 };
 
 UCLASS()
