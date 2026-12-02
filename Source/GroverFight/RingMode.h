@@ -29,7 +29,7 @@ class GROVERFIGHT_API ARingFighter : public ACharacter
 public:
     ARingFighter();
     void BuildProxy(FLinearColor Color);
-    void PoseProxy(double Clock);
+    void PoseProxy(double Clock, bool Moving = false);
 
 private:
     UPROPERTY()
@@ -63,6 +63,8 @@ protected:
     TObjectPtr<class ACameraActor> Camera;
     UPROPERTY()
     TObjectPtr<AActor> Arena;
+    bool BindPlayer(APlayerController& PC) const;
+    void UpdateFighters();
     void UpdatePresentation(float DeltaSeconds);
     FVector2D ReadWalk(const APlayerController& PC) const;
     static AActor* CreateSceneRoot(UWorld& World);

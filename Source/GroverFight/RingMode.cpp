@@ -81,7 +81,6 @@ void ARingMode::BeginPlay()
     PlayerFighter=GetWorld()->SpawnActor<ARingFighter>();
     Cpu=GetWorld()->SpawnActor<ARingFighter>();
     if (!ensure(PlayerFighter && Cpu)) return;
-    if (auto* PC=GetWorld()->GetFirstPlayerController()) PC->Possess(PlayerFighter);
     PlayerFighter->GetCharacterMovement()->DisableMovement();
     Cpu->GetCharacterMovement()->DisableMovement();
     PlayerFighter->BuildProxy(FLinearColor(.04f,.42f,.33f));
@@ -95,7 +94,7 @@ void ARingMode::BeginPlay()
     }
     Camera=GetWorld()->SpawnActor<ACameraActor>();
     Camera->GetCameraComponent()->SetFieldOfView(80);
-    if (auto* PC=GetWorld()->GetFirstPlayerController()) PC->SetViewTarget(Camera);
+    if (auto* PC=GetWorld()->GetFirstPlayerController()) BindPlayer(*PC);
     ResetRound();
     UpdatePresentation(0);
 }
@@ -117,7 +116,7 @@ void ARingMode::Tick(float DeltaSeconds)
 {
     Super::Tick(DeltaSeconds);
     auto* PC=GetWorld()->GetFirstPlayerController();
-    if (!PC || !PlayerFighter || !Cpu) return;
+    if (!PC || !PlayerFighter || !Cpu || !BindPlayer(*PC)) return;
     auto& A=*PlayerFighter->Combat;
     auto& B=*Cpu->Combat;
     auto Press=[PC](FKey K){return PC->WasInputKeyJustPressed(K);};
@@ -232,16 +231,31 @@ AActor* ARingMode::CreateSceneRoot(UWorld& World)
     return Actor;
 }
 
-void ARingMode::UpdatePresentation(float DeltaSeconds)
+bool ARingMode::BindPlayer(APlayerController& PC) const
+{
+    if (!Camera || !PlayerFighter) return false;
+    if (PC.GetPawn()!=PlayerFighter) PC.Possess(PlayerFighter);
+    if (PC.GetViewTarget()!=Camera) PC.SetViewTarget(Camera);
+    return true;
+}
+
+void ARingMode::UpdateFighters()
 {
     for (ARingFighter* Fighter : {PlayerFighter.Get(),Cpu.Get()})
     {
         const auto& F=*Fighter->Combat;
-        Fighter->SetActorLocation(FVector(F.Pos.X,F.Pos.Y,0));
+        const FVector Position(F.Pos.X,F.Pos.Y,0);
+        const bool Moving=F.S.move==Ring::Idle &&
+            FVector::DistSquared(Fighter->GetActorLocation(),Position)>.01;
+        Fighter->SetActorLocation(Position);
         Fighter->SetActorRotation(FVector(F.Face.X,F.Face.Y,0).Rotation());
-        Fighter->PoseProxy(Clock);
+        Fighter->PoseProxy(Clock,Moving);
     }
+}
 
+void ARingMode::UpdatePresentation(float DeltaSeconds)
+{
+    UpdateFighters();
     const V Mid=(PlayerFighter->Combat->Pos+Cpu->Combat->Pos)*.5;
     const double Gap=FVector2D::Distance(PlayerFighter->Combat->Pos,Cpu->Combat->Pos);
     const FVector Target(Mid.X,Mid.Y,100);
@@ -260,7 +274,7 @@ void ARingFighter::BuildProxy(FLinearColor Color)
                                    Index==0 || Index==1 ? Color : Dark));
 }
 
-void ARingFighter::PoseProxy(double Clock)
+void ARingFighter::PoseProxy(double Clock, bool Moving)
 {
     const auto& S=Combat->S;
     const auto Frame=Ring::Data(S.move);
@@ -270,9 +284,11 @@ void ARingFighter::PoseProxy(double Clock)
         Peak+=.115*FMath::Clamp(std::round((S.age-Peak)/.115),0.,2.);
     const double Reach=Frame.damage ? FMath::Max(0.,1.-std::abs(S.age-Peak)/.14) : 0.;
     const bool Kick=S.move==Ring::Kick;
+    const bool LeftPunch=S.move==Ring::Cross || (S.move==Ring::Rush && Peak==Frame.impact+.115);
     const double Crouch=S.move==Ring::Slip ? 34 : 0;
     const double Guard=S.guard && S.move==Ring::Idle ? 33 : 0;
-    const double Bob=2*std::sin(Clock*6);
+    const double Stride=Moving ? 24*std::sin(Clock*12) : 0;
+    const double Bob=2*std::sin(Clock*(Moving ? 24 : 6));
     const double Lean=S.move==Ring::Stagger ? -20 : 20*Reach;
     const FVector Hip(0,0,83+Air-Crouch);
     const FVector Chest(Lean,0,127+Air-Crouch+Bob);
@@ -289,8 +305,8 @@ void ARingFighter::PoseProxy(double Clock)
     };
     Limb(0,Hip,Chest,42);
     Limb(1,Chest+FVector(0,0,12),Chest+FVector(0,0,44),30);
-    Limb(2,Chest+FVector(0,23,-5),Chest+FVector(23+(Kick?0:73*Reach),27,-24+Guard+(S.move==Ring::Lift?60*Reach:0)),15);
-    Limb(3,Chest+FVector(0,-23,-5),Chest+FVector(19,-25,-28+Guard),15);
-    Limb(4,Hip+FVector(0,13,0),FVector(14+(Kick?112*Reach:0),20,10+Air+(Kick?87*Reach:0)),19);
-    Limb(5,Hip+FVector(0,-13,0),FVector(-20,-19,10+Air),19);
+    Limb(2,Chest+FVector(0,23,-5),Chest+FVector(23+(Kick || LeftPunch ? 0 : 73*Reach),27,-24+Guard+(S.move==Ring::Lift?60*Reach:0)),15);
+    Limb(3,Chest+FVector(0,-23,-5),Chest+FVector(19+(LeftPunch ? 76*Reach : 0),-25,-28+Guard),15);
+    Limb(4,Hip+FVector(0,13,0),FVector(14+Stride+(Kick?112*Reach:0),20,10+Air+(Kick?87*Reach:0)),19);
+    Limb(5,Hip+FVector(0,-13,0),FVector(-20-Stride,-19,10+Air),19);
 }

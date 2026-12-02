@@ -21,6 +21,7 @@ int main()
     assert(!start(Light));
     assert(hit(.10)==0 && a.Start(b,120,1) && a.move==Cross);
     assert(hit(.26)==2 && start(Light) && a.move==Palm);
+    assert(hit(.18)==2 && b.hp==79);
 
     a=b=State{};
     a.Queue(Evade,Left);
@@ -49,6 +50,10 @@ int main()
     b.hp=21;
     b.guard=true;
     assert(start(Grab) && a.move==Toss && hit(.24)==2);
+    a=b=State{};
+    b.air=.1;
+    b.hp=20;
+    assert(!start(Grab));
     a=b=State{};
     b.hp=20;
     a.Queue(Grab,Neutral);

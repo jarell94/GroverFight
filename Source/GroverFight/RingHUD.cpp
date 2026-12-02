@@ -1,4 +1,5 @@
 #include "RingMode.h"
+#include "HomesteadMode.h"
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
@@ -8,6 +9,8 @@ void ARingHUD::DrawHUD()
     Super::DrawHUD();
     auto* M=Cast<ARingMode>(GetWorld()->GetAuthGameMode());
     if (!Canvas || !M || !M->Cpu || !M->PlayerFighter) return;
+    auto* Mission=Cast<AHomesteadMode>(M);
+    const bool bMission=Mission && Mission->IsMission();
     using P=FVector2D;
     using C=FLinearColor;
     const C Ink(.008,.014,.025), Grid(.05,.10,.14), Mint(.06,.93,.65),
@@ -41,8 +44,11 @@ void ARingHUD::DrawHUD()
     Box(90,604,550,4,Mint);
     Box(640,604,550,4,Coral);
     }
-    Label(555,22,TEXT("GROVER  /  FIGHT"),White,1.5f);
-    Label(595,55,FString::Printf(TEXT("%02d  :  %02d"),M->Wins,M->Losses),Gold,1.7f);
+    if (!bMission)
+    {
+        Label(555,22,TEXT("GROVER  /  FIGHT"),White,1.5f);
+        Label(595,55,FString::Printf(TEXT("%02d  :  %02d"),M->Wins,M->Losses),Gold,1.7f);
+    }
     auto Bar=[&](UCombatComponent& F,int X,C Tint,const TCHAR* Name)
     {
         auto& S=F.S;
@@ -55,8 +61,26 @@ void ARingHUD::DrawHUD()
                 S.age,S.pulse,int(S.queued),S.air,(A.Pos-B.Pos).Size()),White);
     };
     Bar(A,55,Mint,TEXT("01   YOU"));
+    if (bMission)
+    {
+        if (Mission->IsFighting()) Bar(B,765,Coral,TEXT("SALVAGE GUARD"));
+        const auto& Progress=Mission->GetProgress();
+        Box(52,145,505,106,C(.01,.022,.03,.87));
+        Label(68,153,FString::Printf(TEXT("HOMESTEAD    /    %s"),Progress.Powered?TEXT("POWER ON"):TEXT("POWER OFF")),Gold);
+        Label(68,181,FString::Printf(TEXT("CARRY    Regulator %d    Scrap %d    Dressing %d"),Progress.Part,Progress.Scrap,Progress.HealingItems),White);
+        Label(68,204,FString::Printf(TEXT("STORAGE    Regulator %d    Scrap %d"),Progress.StoredPart,Progress.StoredScrap),White);
+        Label(68,226,FString::Printf(TEXT("MORGAN    %s    /    Dressing costs 3 stored scrap"),Progress.Assigned?TEXT("Workbench"):TEXT("Unassigned")),White);
+        Box(52,589,870,104,C(.01,.022,.03,.87));
+        Label(68,598,Mission->Objective(),Gold,1.3f);
+        Label(68,625,Mission->Prompt(),Mint,1.3f);
+        Label(68,650,Mission->GetFeedback(),White);
+        Label(68,675,TEXT("WASD Move   Mouse Look   E Interact   Q Heal   H Duel   T Practice   Tab Debug"),White,1.f);
+        if (Mission->IsFighting())
+            Label(68,561,TEXT("J Combo   K Heavy   Away + K Launch   Toward + K Flurry   Shift Guard   Space Dodge   L Grab"),White,1.f);
+        return;
+    }
     Bar(B,765,Coral,M->Practice?TEXT("02   DUMMY"):TEXT("02   CPU"));
-    Label(90,698,M->Practice?TEXT("PRACTICE    /    F   Set up finisher     R   Restore dummy     T   Exit practice     V   Toggle view"):TEXT("T   Enter practice"),Mint,1.f);
+    Label(90,698,M->Practice?TEXT("PRACTICE    /    F   Set up finisher     R   Restore dummy     T   Exit practice     V   Toggle view"):TEXT("T   Enter practice     H   Return to Homestead"),Mint,1.f);
     auto Figure=[&](UCombatComponent& F,C Tint)
     {
         auto& S=F.S;
