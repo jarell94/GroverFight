@@ -46,7 +46,7 @@ public:
     TObjectPtr<ARingFighter> Cpu;
     double PauseLeft=0, Think=0, Clock=0;
     int Wins=0, Losses=0;
-    bool Debug=false;
+    bool Debug=false, Practice=false;
     void ResetRound();
 };
 

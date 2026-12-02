@@ -5,3 +5,5 @@ DerivedDataCache/
 .vs/
 .idea/
 *.sln
+.codex/
+.mcp.json

@@ -52,7 +52,8 @@ void ARingHUD::DrawHUD()
                 S.age,S.pulse,int(S.queued),S.air,(A.Pos-B.Pos).Size()),White);
     };
     Bar(A,55,Mint,TEXT("01   YOU"));
-    Bar(B,765,Coral,TEXT("02   CPU"));
+    Bar(B,765,Coral,M->Practice?TEXT("02   DUMMY"):TEXT("02   CPU"));
+    Label(90,698,M->Practice?TEXT("PRACTICE    /    F   Set up finisher     R   Restore dummy     T   Return to duel"):TEXT("T   Enter practice"),Mint,1.f);
     auto Figure=[&](UCombatComponent& F,C Tint)
     {
         auto& S=F.S;

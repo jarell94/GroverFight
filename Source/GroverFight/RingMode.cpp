@@ -78,7 +78,7 @@ void ARingMode::ResetRound()
     auto& A=*PlayerFighter->Combat;
     auto& B=*Cpu->Combat;
     A.S=B.S=Ring::State{};
-    A.Pos=V(-240,0);
+    A.Pos=V(Practice?-64:-240,0);
     B.Pos=-A.Pos;
     A.Face=V(1,0);
     B.Face=-A.Face;
@@ -95,6 +95,16 @@ void ARingMode::Tick(float DeltaSeconds)
     auto& B=*Cpu->Combat;
     auto Press=[PC](FKey K){return PC->WasInputKeyJustPressed(K);};
     auto Down=[PC](FKey K){return PC->IsInputKeyDown(K);};
+    if (Press(EKeys::T))
+    {
+        Practice=!Practice;
+        ResetRound();
+    }
+    if (Practice && Press(EKeys::F))
+    {
+        ResetRound();
+        B.S.hp=20;
+    }
     if (Press(EKeys::R)) ResetRound();
     if (Press(EKeys::Tab)) Debug=!Debug;
     if (!A.S.hp || !B.S.hp) return;
@@ -117,7 +127,7 @@ void ARingMode::Tick(float DeltaSeconds)
         Think-=Dt;
         V Delta=A.Pos-B.Pos;
         V Aim=Delta.GetSafeNormal();
-        if (Think<=0 && Delta.Size()<164 && B.S.move==Ring::Idle)
+        if (!Practice && Think<=0 && Delta.Size()<164 && B.S.move==Ring::Idle)
         {
             int Choice=FMath::RandRange(0,6);
             B.S.guard=Choice==0;
@@ -126,7 +136,7 @@ void ARingMode::Tick(float DeltaSeconds)
             Think=FMath::FRandRange(.54f,.94f);
         }
         A.Step(B,Walk,Dt);
-        B.Step(A,Delta.Size()>130?Aim*.78:Side(Aim)*(.34*std::sin(Clock*3)),Dt);
+        B.Step(A,Practice?V::ZeroVector:Delta.Size()>130?Aim*.78:Side(Aim)*(.34*std::sin(Clock*3)),Dt);
 
         // Bounded, nonrecursive contact correction, including wall pressure.
         for (int I=0;I<6;++I)
@@ -151,6 +161,7 @@ void ARingMode::Tick(float DeltaSeconds)
         Hit(B,A);
         if (!A.S.hp || !B.S.hp)
         {
+            if (Practice) break;
             if (A.S.hp) ++Wins; else ++Losses;
             break;
         }
