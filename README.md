@@ -1,6 +1,6 @@
 # GroverFight
 
-A single-player Unreal Engine 5.7 C++ arena fighter. Circle a CPU rival, launch them into a flurry and close out the round with a throw. The HUD draws animated placeholder fighters over a two-dimensional arena. No imported art or Blueprint setup is required.
+A single-player Unreal Engine 5.7 C++ arena fighter. Circle a CPU rival, launch them into a flurry and close out the round with a throw. You play in third person: the camera follows behind your fighter and keeps the rival in view. Fighters are built from Unreal's built-in shapes (blocky placeholder bodies), and the arena floor, rails and lights are created when you press Play. The HUD only draws health bars and text. No imported art or Blueprint setup is required.
 
 ## Open and play
 
@@ -12,7 +12,8 @@ A single-player Unreal Engine 5.7 C++ arena fighter. Circle a CPU rival, launch 
 
 | Input | Effect |
 |---|---|
-| WASD | Move across the floor. Facing tracks the opponent between attacks. |
+| W / S | Walk toward / away from the rival. |
+| A / D | Circle the rival. Movement is relative to the camera, and facing tracks the opponent between attacks. |
 | J | Jab. Tap again near contact for cross, then palm. |
 | K | Hook kick. After cross, chains into flurry. |
 | Away + K | Launcher. Tap toward + K as it connects to juggle. |
@@ -29,7 +30,7 @@ Rules.h owns move timings in seconds, the 180 ms buffer, priority, damage, guard
 
 ARingFighter creates UCombatComponent in its constructor. It is visible in Blueprints and exposes LightAttack and GetHealth. Do not add a second component to a derived fighter. A component attached elsewhere needs a simulation driver. If reflection changes do not appear, close the editor and rebuild the editor target.
 
-This prototype uses distance and facing checks, scripted airborne time, direct keyboard polling and timed hit windows. Skeletal animation, montage notifies, physics sweeps, audio, controller input and networking are outside this build.
+This prototype uses distance and facing checks, scripted airborne time, direct keyboard polling and timed hit windows. The 3D bodies are posed in code each frame (ARingFighter::UpdateVisual) from the same combat state the rules use. Skeletal animation, montage notifies, physics sweeps, audio, controller input and networking are outside this build. To use real character art later, replace the shape parts in ARingFighter with a skeletal mesh and animation blueprint.
 
 ## Verification
 
