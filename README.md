@@ -1,11 +1,11 @@
 # GroverFight
 
-A single-player Unreal Engine 5.5 C++ arena fighter. Circle a CPU rival, launch them into a flurry and close out the round with a throw. The HUD draws animated placeholder fighters over a two-dimensional arena. No imported art or Blueprint setup is required.
+A single-player Unreal Engine 5.7 C++ arena fighter. Circle a CPU rival, launch them into a flurry and close out the round with a throw. The HUD draws animated placeholder fighters over a two-dimensional arena. No imported art or Blueprint setup is required.
 
 ## Open and play
 
-1. Clone the repo or extract the GitHub ZIP. Install UE 5.5 and a compatible C++ toolchain. On Windows, use Visual Studio 2022 with Game development with C++ and a Windows SDK.
-2. Open GroverFight.uproject and accept the module rebuild. If that fails, generate project files and build GroverFightEditor in Development Editor / Win64. Check the first compiler error.
+1. Clone the repo or extract the GitHub ZIP. Install UE 5.7 and a compatible C++ toolchain. On Windows, use Visual Studio 2022 with Game development with C++, the MSVC v143 build tools (14.44) and a Windows SDK. Visual Studio 2026 is only experimental in 5.7. Follow Epic's Visual Studio setup guide for 5.7 for the exact components.
+2. Open GroverFight.uproject and accept the module rebuild. If you are coming from an older engine version, delete Binaries, Intermediate and DerivedDataCache first. If the rebuild fails, generate project files and build GroverFightEditor in Development Editor / Win64. Check the first compiler error.
 3. Press Play in Selected Viewport and click inside it. The editor map is intentionally empty until Play. Use Game Mode Override = None or RingMode if testing another map. Use Play, not Simulate.
 
 ## Controls
