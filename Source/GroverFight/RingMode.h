@@ -7,6 +7,12 @@
 #include "Rules.h"
 #include "RingMode.generated.h"
 
+class USceneComponent;
+class UStaticMeshComponent;
+class USpringArmComponent;
+class UCameraComponent;
+class UMaterialInstanceDynamic;
+
 UCLASS(ClassGroup=(Combat), meta=(BlueprintSpawnableComponent))
 class GROVERFIGHT_API UCombatComponent : public UActorComponent
 {
@@ -28,8 +34,40 @@ class GROVERFIGHT_API ARingFighter : public ACharacter
     GENERATED_BODY()
 public:
     ARingFighter();
+    virtual void BeginPlay() override;
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Combat")
     TObjectPtr<UCombatComponent> Combat;
+
+    // Third-person camera, used by the player's fighter.
+    UPROPERTY(VisibleAnywhere, Category="Camera")
+    TObjectPtr<USpringArmComponent> Boom;
+    UPROPERTY(VisibleAnywhere, Category="Camera")
+    TObjectPtr<UCameraComponent> View;
+
+    // Simple 3D body built from engine shapes. Rig is the parent that tips over on a KO.
+    UPROPERTY()
+    TObjectPtr<USceneComponent> Rig;
+    UPROPERTY()
+    TObjectPtr<UStaticMeshComponent> Torso;
+    UPROPERTY()
+    TObjectPtr<UStaticMeshComponent> Head;
+    UPROPERTY()
+    TObjectPtr<UStaticMeshComponent> FistL;
+    UPROPERTY()
+    TObjectPtr<UStaticMeshComponent> FistR;
+    UPROPERTY()
+    TObjectPtr<UStaticMeshComponent> LegL;
+    UPROPERTY()
+    TObjectPtr<UStaticMeshComponent> LegR;
+    UPROPERTY()
+    TObjectPtr<UMaterialInstanceDynamic> Paint;
+    UPROPERTY()
+    TObjectPtr<UMaterialInstanceDynamic> Glove;
+    FLinearColor Tint=FLinearColor::White;
+
+    void SetTint(FLinearColor InTint);
+    // Poses the body parts from the combat state. Call once per frame.
+    void UpdateVisual(double Clock);
 };
 
 UCLASS()
@@ -48,6 +86,8 @@ public:
     int Wins=0, Losses=0;
     bool Debug=false;
     void ResetRound();
+    // Moves the 3D fighters to match the combat simulation.
+    void Sync();
 };
 
 UCLASS()
